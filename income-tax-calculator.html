@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Income Tax Calculator</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 520px; margin: 30px auto; padding: 0 16px; color: #1d2b3a; }
+  h1 { font-size: 22px; color: #17365d; }
+  label { display: block; margin: 12px 0 4px; font-weight: bold; }
+  input, select, button { width: 100%; padding: 9px; font-size: 15px; box-sizing: border-box; }
+  button { margin-top: 16px; background: #17365d; color: white; border: 0; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  td { border-bottom: 1px solid #ccd; padding: 7px 0; }
+  td:last-child { text-align: right; }
+  small { display: block; margin-top: 16px; color: #556; }
+</style>
+</head>
+<body>
+<h1>Income Tax Calculator – New Regime, Tax Year 2026-27</h1>
+
+<label for="income">Annual income (₹)</label>
+<input id="income" type="number" min="0" placeholder="e.g. 1300000">
+
+<label for="type">Income type</label>
+<select id="type">
+  <option value="salary">Salary</option>
+  <option value="other">Other (no standard deduction)</option>
+</select>
+
+<button id="calc">Calculate</button>
+<div id="result"></div>
+<small>For resident individuals with normal-rate income and taxable income up to ₹50 lakh.
+A learning project, not tax advice.</small>
+
+<script>
+// Each slab: income up to "limit" is taxed at "rate"
+const SLABS = [
+  { limit: 400000,   rate: 0.00 },
+  { limit: 800000,   rate: 0.05 },
+  { limit: 1200000,  rate: 0.10 },
+  { limit: 1600000,  rate: 0.15 },
+  { limit: 2000000,  rate: 0.20 },
+  { limit: 2400000,  rate: 0.25 },
+  { limit: Infinity, rate: 0.30 }
+];
+const STANDARD_DEDUCTION = 75000;
+const REBATE_LIMIT = 1200000;
+const CESS_RATE = 0.04;
+
+function slabTax(taxable) {
+  let tax = 0;
+  let previous = 0;
+  for (const slab of SLABS) {
+    if (taxable <= previous) break;
+    tax += (Math.min(taxable, slab.limit) - previous) * slab.rate;
+    previous = slab.limit;
+  }
+  return tax;
+}
+
+function calculateTax(income, type) {
+  const deduction = type === "salary" ? Math.min(income, STANDARD_DEDUCTION) : 0;
+  const taxable = income - deduction;
+  const before = slabTax(taxable);
+
+  // Rebate: no tax up to 12 lakh. Marginal relief: just above 12 lakh,
+  // tax cannot be more than the income above 12 lakh.
+  const after = taxable <= REBATE_LIMIT ? 0 : Math.min(before, taxable - REBATE_LIMIT);
+
+  const cess = after * CESS_RATE;
+  return { deduction, taxable, before, relief: before - after, cess, total: Math.round(after + cess) };
+}
+
+const money = n => "₹" + Math.round(n).toLocaleString("en-IN");
+
+document.getElementById("calc").addEventListener("click", () => {
+  const raw = document.getElementById("income").value;
+  const income = Number(raw);
+  const out = document.getElementById("result");
+
+  if (raw === "" || income < 0) {
+    out.textContent = "Enter a valid income.";
+    return;
+  }
+  const r = calculateTax(income, document.getElementById("type").value);
+  if (r.taxable > 5000000) {
+    out.textContent = "Above ₹50 lakh surcharge applies, which this version does not calculate.";
+    return;
+  }
+  const rows = [
+    ["Standard deduction", r.deduction],
+    ["Taxable income", r.taxable],
+    ["Tax as per slabs", r.before],
+    ["Rebate / marginal relief", r.relief],
+    ["Health and education cess (4%)", r.cess],
+    ["Total tax payable", r.total]
+  ];
+  out.innerHTML = "<table>" + rows.map(([k, v]) => `<tr><td>${k}</td><td>${money(v)}</td></tr>`).join("") + "</table>";
+});
+</script>
+</body>
+</html>
